@@ -627,7 +627,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
       <!-- Панель управления и экспорта -->
       <div class="converter-toolbar">
-        <button type="button" class="btn" id="btn-parse-docx-chords" disabled>⚡ 1. Запустить точный DP-парсинг</button>
+        <button type="button" class="btn btn-primary" id="btn-parse-docx-chords">⚡ 1. Запустить точный DP-парсинг</button>
         <button type="button" class="btn btn-outline" id="btn-realign-current-song" title="Автоматически пересчитать привязку аккордов для текущей песни">⟲ Автовыравнивание</button>
         
         <!-- Undo / Redo controls (до 50 операций) -->
@@ -1519,7 +1519,7 @@ function renderInteractiveEditorLines() {
         const leftPx = Math.max(0, (chord.charIndex || 0) * charW);
         chip.style.left = leftPx + 'px';
 
-        setupChordDrag(chip, chord, line);
+        setupChordDrag(chip, chord, line, track, textRow);
         track.appendChild(chip);
       });
     }
@@ -1543,11 +1543,11 @@ function showAddChordPrompt(lineIdx, defaultCharIdx) {
   }
 }
 
-function setupChordDrag(chipEl, chordObj, lineObj) {
+function setupChordDrag(chipEl, chordObj, lineObj, trackEl, textRowEl) {
   let isDragging = false;
   let moved = false;
   let startX = 0;
-  let initialCharIdx = 0;
+  let initialLeft = 0;
 
   chipEl.addEventListener('mousedown', (e) => {
     if (e.target.textContent === '×') return;
@@ -1556,22 +1556,38 @@ function setupChordDrag(chipEl, chordObj, lineObj) {
     isDragging = true;
     moved = false;
     startX = e.clientX;
-    initialCharIdx = chordObj.charIndex || 0;
+    initialLeft = parseFloat(chipEl.style.left) || 0;
     chipEl.style.zIndex = '100';
     chipEl.style.cursor = 'grabbing';
     chipEl.style.boxShadow = '0 0 10px rgba(56, 189, 248, 0.8)';
 
+    const charCells = Array.from(textRowEl ? textRowEl.querySelectorAll('.char-cell') : []);
+
     const onMouseMove = (moveEvent) => {
       if (!isDragging) return;
-      const deltaX = moveEvent.clientX - startX;
-      if (Math.abs(deltaX) > 3) moved = true;
-      const charWidth = 8.5;
-      const charDelta = Math.round(deltaX / charWidth);
-      const maxChar = Math.max(0, (lineObj.lyric || '').length - 1);
-      const newCharIdx = Math.max(0, Math.min(maxChar, initialCharIdx + charDelta));
+      const dx = moveEvent.clientX - startX;
+      if (Math.abs(dx) > 3) moved = true;
+      const newLeft = Math.max(0, initialLeft + dx);
+      chipEl.style.left = newLeft + 'px';
 
-      chordObj.charIndex = newCharIdx;
-      chipEl.style.left = (newCharIdx * charWidth) + 'px';
+      if (trackEl && charCells.length > 0) {
+        const trackRect = trackEl.getBoundingClientRect();
+        let closest = null;
+        let minDist = Infinity;
+        charCells.forEach(cell => {
+          const cRect = cell.getBoundingClientRect();
+          const center = (cRect.left - trackRect.left) + (cRect.width / 2);
+          const dist = Math.abs(center - newLeft);
+          if (dist < minDist) {
+            minDist = dist;
+            closest = cell;
+          }
+        });
+        charCells.forEach(c => c.style.backgroundColor = '');
+        if (closest && minDist < 35) {
+          closest.style.backgroundColor = 'rgba(56, 189, 248, 0.3)';
+        }
+      }
     };
 
     const onMouseUp = () => {
@@ -1582,6 +1598,30 @@ function setupChordDrag(chipEl, chordObj, lineObj) {
         chipEl.style.boxShadow = '';
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
+
+        if (trackEl && charCells.length > 0) {
+          const trackRect = trackEl.getBoundingClientRect();
+          const currentLeft = parseFloat(chipEl.style.left) || 0;
+          let closest = null;
+          let minDist = Infinity;
+          charCells.forEach(cell => {
+            cell.style.backgroundColor = '';
+            const cRect = cell.getBoundingClientRect();
+            const center = (cRect.left - trackRect.left) + (cRect.width / 2);
+            const dist = Math.abs(center - currentLeft);
+            if (dist < minDist) {
+              minDist = dist;
+              closest = cell;
+            }
+          });
+          if (closest) {
+            const snappedIdx = parseInt(closest.dataset.charIndex, 10) || 0;
+            chordObj.charIndex = snappedIdx;
+            const cRect = closest.getBoundingClientRect();
+            const snappedLeft = (cRect.left - trackRect.left);
+            chipEl.style.left = Math.max(0, snappedLeft) + 'px';
+          }
+        }
         if (moved) {
           syncEditorModelToOpenSong();
         }
@@ -2905,7 +2945,12 @@ ${lyricsBody}
         if (isHeading1 && /^\d+/.test(pText.trim())) isNumbered = true;
         if (/^#\s/.test(pText.trim())) { isHeading1 = true; isNumbered = true; }
         
-        if (isHeading1 && isNumbered) {
+        const trimmed = pText.trim();
+        const isSongHeader = (isHeading1 && isNumbered) ||
+          /^#\s*\d+/.test(trimmed) ||
+          /^#?\s*\d+\.\s+[A-ZА-ЯЁ]/.test(trimmed);
+
+        if (isSongHeader) {
           if (currentSongLines.length) songBlocks.push(currentSongLines.join('\n'));
           currentSongLines = [pText];
         } else {
@@ -4299,8 +4344,7 @@ ${lyricsBody}
 
     // 1. DOCX CHORDS IMPORT EVENT HANDLERS (ENHANCED GEOMETRIC DP ENGINE)
     // =========================================================================
-    function initDocxStudioListeners() {
-      const docxDropzone = document.getElementById('docx-dropzone');
+    const docxDropzone = document.getElementById('docx-dropzone');
     const inputDocxChords = document.getElementById('input-docx-chords');
     let chordsDocxFile = null;
 
@@ -4370,9 +4414,17 @@ ${lyricsBody}
 
     // Main Parse Button (DOCX)
     document.getElementById('btn-parse-docx-chords').addEventListener('click', async () => {
-      if (!chordsDocxFile) return;
       const log = document.getElementById('docx-log');
-      log.textContent = `[${new Date().toLocaleTimeString()}] Распаковка архива DOCX через JSZip...\n`;
+      if (!chordsDocxFile) {
+        alert('Пожалуйста, сначала выберите файл .docx (нажмите на область «Перетащите файл .docx сюда» или выберите файл).');
+        if (log) log.textContent = `[Внимание] Файл .docx ещё не выбран. Выберите файл в блоке слева.`;
+        return;
+      }
+      if (log) {
+        log.textContent = `[${new Date().toLocaleTimeString()}] Распаковка архива DOCX через JSZip...\n`;
+        // Автоматически переключаем правую панель на вкладку Журнала, чтобы пользователь видел прогресс
+        switchPreviewTab('log');
+      }
       
       try {
         const { songBlocks, allParagraphs } = await extractParagraphsFromDocx(chordsDocxFile);
@@ -4553,9 +4605,6 @@ ${lyricsBody}
       alert(`Слияние успешно завершено!\nОбновлено песен: ${updated}\nДобавлено новых песен: ${added}\nВсего в реестре: ${dbSongs.length}`);
     });
 
-
-    }
-
     // 2. DOCX / TXT ID ORDER PARSER & ASSIGNER
     // ==========================================
     const docxIdDropzone = document.getElementById('docx-id-dropzone');
@@ -4695,7 +4744,6 @@ ${lyricsBody}
 // ==========================================
 let loadedAudioFiles = [];
     let audioMatches = [];
-    function initAudioBatchListeners() {
     let audioFilterMode = 'all'; // 'all' | 'issues'
 
     // Switch between directory picker and file picker
@@ -5489,8 +5537,6 @@ let loadedAudioFiles = [];
 // 7. КОМПИЛЯЦИЯ АВТОНОМНОГО ОГНЕННЫЙВЕТЕР.HTML
 // ==========================================
 
-    }
-
 // =========================================================================
 // ЭКСПОРТ СБОРНИКА В DOCX И PDF (ФОРМАТ А4: СОДЕРЖАНИЕ + ПЕСНИ ПО 1 НА ЛИСТ)
 // =========================================================================
@@ -5644,17 +5690,46 @@ window.exportSongbookPdf = function(sourceType) {
   htmlParts.push('<' + '/body>');
   htmlParts.push('<' + '/html>');
 
-  doc.write(htmlParts.join('\n'));
-  doc.close();
-
-  setTimeout(function() {
-    iframe.contentWindow.focus();
-    iframe.contentWindow.print();
+  const fullHtml = htmlParts.join('\n');
+  try {
+    doc.write(fullHtml);
+    doc.close();
     setTimeout(function() {
-      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-    }, 2000);
-  }, 400);
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (e) {
+        fallbackPrintWindow(fullHtml);
+      }
+      setTimeout(function() {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 3000);
+    }, 500);
+  } catch (err) {
+    fallbackPrintWindow(fullHtml);
+  }
 };
+
+function fallbackPrintWindow(fullHtml) {
+  const printWin = window.open('', '_blank');
+  if (printWin) {
+    printWin.document.open();
+    printWin.document.write(fullHtml);
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => { printWin.print(); }, 500);
+  } else {
+    // Download as HTML file which user can print with Ctrl+P
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Сборник_песен_для_печати_A4.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    alert('Окно печати было заблокировано браузером. Скачан файл «Сборник_песен_для_печати_A4.html» — откройте его и нажмите Ctrl+P для печати в PDF.');
+  }
+}
 
 // 2. Экспорт сборника в формат DOCX (A4: Содержание + каждая песня на отдельном листе)
 window.exportSongbookDocx = async function(sourceType) {
@@ -5702,16 +5777,7 @@ window.exportSongbookDocx = async function(sourceType) {
       '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="32"/></w:rPr>' +
       '<w:t>#' + String(song.id).padStart(4, "0") + ' ' + escapeXml(song.title || "Без названия") + '</w:t></w:r></w:p>\n';
 
-    // Метаданные (тональность, капо)
-    var metaArr = [];
-    if (song.key) metaArr.push('Тональность: ' + song.key);
-    if (song.capo) metaArr.push('Каподастр: ' + song.capo);
-    if (song.time_signature) metaArr.push('Размер: ' + song.time_signature);
-    if (metaArr.length) {
-      docXml += '<w:p><w:pPr><w:spacing w:after="240"/></w:pPr>' +
-        '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="20"/><w:color w:val="555555"/></w:rPr>' +
-        '<w:t>' + escapeXml(metaArr.join('  |  ')) + '</w:t></w:r></w:p>\n';
-    }
+    // Метаданные (title capo key) удалены по требованию пользователя
 
     // Текст с аккордами
     var rawLines = (song.chordpro || song.lyrics || '').split(/\r?\n/);
