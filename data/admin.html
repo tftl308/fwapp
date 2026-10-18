@@ -1471,8 +1471,8 @@ function renderInteractiveEditorLines() {
       cell.className = 'char-cell';
       cell.dataset.charIndex = String(cIdx);
       cell.textContent = ch;
-      cell.title = 'Кликните, чтобы добавить аккорд над этим слогом';
-      cell.onclick = (e) => {
+      cell.title = 'Двойной клик, чтобы добавить аккорд над этим слогом';
+      cell.ondblclick = (e) => {
         e.stopPropagation();
         showAddChordPrompt(lineIdx, cIdx);
       };
@@ -1490,9 +1490,9 @@ function renderInteractiveEditorLines() {
         const chipName = document.createElement('span');
         chipName.textContent = chord.name || 'Am';
         chipName.style.cursor = 'pointer';
-        chipName.onclick = (e) => {
+        chipName.ondblclick = (e) => {
           e.stopPropagation();
-          const edited = prompt('Изменить аккорд:', chord.name);
+          const edited = prompt('Изменить аккорд (или нажмите Отмена, чтобы оставить):', chord.name);
           if (edited && edited.trim()) {
             chord.name = edited.trim();
             syncEditorModelToOpenSong();
@@ -1545,20 +1545,26 @@ function showAddChordPrompt(lineIdx, defaultCharIdx) {
 
 function setupChordDrag(chipEl, chordObj, lineObj) {
   let isDragging = false;
+  let moved = false;
   let startX = 0;
   let initialCharIdx = 0;
 
   chipEl.addEventListener('mousedown', (e) => {
     if (e.target.textContent === '×') return;
+    e.preventDefault();
+    e.stopPropagation();
     isDragging = true;
+    moved = false;
     startX = e.clientX;
     initialCharIdx = chordObj.charIndex || 0;
     chipEl.style.zIndex = '100';
+    chipEl.style.cursor = 'grabbing';
     chipEl.style.boxShadow = '0 0 10px rgba(56, 189, 248, 0.8)';
 
     const onMouseMove = (moveEvent) => {
       if (!isDragging) return;
       const deltaX = moveEvent.clientX - startX;
+      if (Math.abs(deltaX) > 3) moved = true;
       const charWidth = 8.5;
       const charDelta = Math.round(deltaX / charWidth);
       const maxChar = Math.max(0, (lineObj.lyric || '').length - 1);
@@ -1572,15 +1578,18 @@ function setupChordDrag(chipEl, chordObj, lineObj) {
       if (isDragging) {
         isDragging = false;
         chipEl.style.zIndex = '';
+        chipEl.style.cursor = 'grab';
         chipEl.style.boxShadow = '';
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-        syncEditorModelToOpenSong();
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+        if (moved) {
+          syncEditorModelToOpenSong();
+        }
       }
     };
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
   });
 }
 
@@ -4961,7 +4970,7 @@ let loadedAudioFiles = [];
       visibleMatches.forEach((m) => {
         const tr = document.createElement('tr');
         if (m.isIssue) {
-          tr.style.background = '#fef2f2';
+          tr.style.background = "rgba(239, 68, 68, 0.15)";
         }
 
         let badgeHtml = '';
@@ -5358,7 +5367,18 @@ let loadedAudioFiles = [];
 
     // 10. INDIVIDUAL TABLE EXPORT & IMPORT ENGINE
     // ==========================================
+    const SUPPORTED_TABLES = ['songs', 'tags', 'audio', 'playlists', 'playlist_items', 'user_notes'];
+    const EMBEDDED_TABLES_RAW = {};
+    let dbTables = {
+      songs: typeof dbSongs !== undefined ? dbSongs : [],
+      playlists: typeof dbPlaylists !== undefined ? dbPlaylists : [],
+      playlist_items: typeof dbPlaylistItems !== undefined ? dbPlaylistItems : [],
+      user_notes: typeof dbUserNotes !== undefined ? dbUserNotes : []
+    };
+    window.dbTables = dbTables;
+
     function updateTableStatCounts() {
+      if (typeof SUPPORTED_TABLES === 'undefined' || !Array.isArray(SUPPORTED_TABLES)) return;
       SUPPORTED_TABLES.forEach(tbl => {
         const el = document.getElementById('stat-count-' + tbl);
         if (el) {
@@ -5588,7 +5608,7 @@ window.exportSongbookPdf = function(sourceType) {
         if (l.includes('[')) {
           var chordsLine = '';
           var lyricLine = '';
-          var reg = new RegExp('\[([^\]]+)\]|([^\[]+)', 'g');
+          var reg = /\[([^\]]+)\]|([^\[]+)/g;
           var m;
           while ((m = reg.exec(l)) !== null) {
             if (m[1]) {
@@ -5715,7 +5735,7 @@ window.exportSongbookDocx = async function(sourceType) {
         if (l.includes('[')) {
           var chordsLine = '';
           var lyricLine = '';
-          var reg = new RegExp('\[([^\]]+)\]|([^\[]+)', 'g');
+          var reg = /\[([^\]]+)\]|([^\[]+)/g;
           var m;
           while ((m = reg.exec(l)) !== null) {
             if (m[1]) {
