@@ -324,6 +324,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <button class="btn btn-outline" id="btn-trigger-load-songs-csv">📂 Загрузить songs.csv</button>
       <button class="btn btn-primary" id="btn-admin-compile-light-spa" style="background: #b45309; border-color: #92400e;">📦 Скомпилировать огненныйветер.html</button>
       <button class="btn btn-outline" id="btn-export-current-songs-csv">📥 Скачать songs.csv</button>
+      <div style="display: inline-flex; gap: 0.3rem;">
+        <button class="btn btn-outline" onclick="exportSongbookPdf('all')" style="border-color: #ef4444; color: #ef4444;" title="Распечатать весь сборник (PDF / A4: Содержание + песни по 1 на лист)">🖨️ PDF Сборник (A4)</button>
+        <button class="btn btn-outline" onclick="exportSongbookDocx('all')" style="border-color: #2563eb; color: #38bdf8;" title="Сформировать сборник DOCX всего реестра (A4: Содержание + песни по 1 на лист)">📄 DOCX Сборник (A4)</button>
+      </div>
     </div>
   </header>
 
@@ -527,6 +531,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         
         <div style="margin-top: 1rem; display: flex; justify-content: space-between;">
           <button class="btn btn-success btn-sm" id="btn-save-playlists-csv">💾 Сохранить в playlists.csv</button>
+          <div style="display: flex; gap: 0.3rem;">
+            <button class="btn btn-outline btn-sm" onclick="exportSongbookPdf('playlist')" style="border-color: #ef4444; color: #ef4444;" title="Печать выбранного списка A4 (PDF)">🖨️ PDF Списка</button>
+            <button class="btn btn-outline btn-sm" onclick="exportSongbookDocx('playlist')" style="border-color: #2563eb; color: #38bdf8;" title="Сформировать DOCX выбранного списка A4">📄 DOCX Списка</button>
+          </div>
         </div>
       </div>
 
@@ -4282,7 +4290,8 @@ ${lyricsBody}
 
     // 1. DOCX CHORDS IMPORT EVENT HANDLERS (ENHANCED GEOMETRIC DP ENGINE)
     // =========================================================================
-    const docxDropzone = document.getElementById('docx-dropzone');
+    function initDocxStudioListeners() {
+      const docxDropzone = document.getElementById('docx-dropzone');
     const inputDocxChords = document.getElementById('input-docx-chords');
     let chordsDocxFile = null;
 
@@ -4535,6 +4544,9 @@ ${lyricsBody}
       alert(`Слияние успешно завершено!\nОбновлено песен: ${updated}\nДобавлено новых песен: ${added}\nВсего в реестре: ${dbSongs.length}`);
     });
 
+
+    }
+
     // 2. DOCX / TXT ID ORDER PARSER & ASSIGNER
     // ==========================================
     const docxIdDropzone = document.getElementById('docx-id-dropzone');
@@ -4672,28 +4684,1137 @@ ${lyricsBody}
 // ==========================================
 // 6. ПРЕОБРАЗОВАНИЕ АУДИО
 // ==========================================
-document.getElementById('audio-folder-input')?.addEventListener('change', (e) => {
-  const files = e.target.files;
-  if (!files || files.length === 0) return;
-  const tbody = document.getElementById('audio-files-tbody');
-  if (!tbody) return;
-  tbody.innerHTML = '';
+let loadedAudioFiles = [];
+    let audioMatches = [];
+    function initAudioBatchListeners() {
+    let audioFilterMode = 'all'; // 'all' | 'issues'
 
-  Array.from(files).slice(0, 100).forEach(f => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td>${f.name}</td>
-      <td style="color: #94a3b8;">${(f.size / (1024 * 1024)).toFixed(2)} MB</td>
-      <td><span class="badge" style="background: #16a34a;">Готов к анализу</span></td>
-      <td style="color: #38bdf8; font-family: monospace;">${f.name}</td>
-    `;
-    tbody.appendChild(tr);
-  });
-});
+    // Switch between directory picker and file picker
+    document.getElementById('link-switch-files-picker')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      const folderIn = document.getElementById('audio-folder-input');
+      const filesIn = document.getElementById('audio-files-input');
+      if (filesIn.style.display === 'none') {
+        filesIn.style.display = 'block';
+        folderIn.style.display = 'none';
+        e.target.textContent = 'переключиться на выбор папки целиком';
+      } else {
+        filesIn.style.display = 'none';
+        folderIn.style.display = 'block';
+        e.target.textContent = 'выбор группы отдельных файлов';
+      }
+    });
+
+    const handleAudioFilesSelected = (files) => {
+      loadedAudioFiles = [];
+      const validExts = ['.mp3', '.ogg', '.wav', '.m4a', '.flac'];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const lower = f.name.toLowerCase();
+        if (validExts.some(ext => lower.endsWith(ext))) {
+          loadedAudioFiles.push(f);
+        }
+      }
+      const log = document.getElementById('audio-rename-log');
+      log.textContent = `[Выбрано файлов]: Обнаружено ${loadedAudioFiles.length} аудиозаписей.\nНажмите «1. Проверить файлы и найти расхождения» для запуска комплексного анализа.`;
+      document.getElementById('btn-direct-folder-rename').style.display = 'none';
+      document.getElementById('btn-execute-audio-rename').style.display = 'none';
+      document.getElementById('audio-matching-container').style.display = 'none';
+    };
+
+    document.getElementById('audio-folder-input')?.addEventListener('change', (e) => handleAudioFilesSelected(e.target.files));
+    document.getElementById('audio-files-input')?.addEventListener('change', (e) => handleAudioFilesSelected(e.target.files));
+
+    function normalizeSearchTextAdmin(str) {
+      if (!str) return '';
+      return str.normalize('NFKC').toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/[\u2010-\u2015\u2212\-_.,/#!$%^&*;:{}=~`()?"«»—\[\]]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function cleanFilenameToTitleVariantsAdmin(filename, defaultBatchType) {
+      let name = filename.replace(/\.(mp3|wav|m4a|ogg|flac)$/i, '').trim();
+
+      let trackType = defaultBatchType || 'альбом';
+      if (/\b(?:БС|ПБС)[\s\-_0-9]*/i.test(name) || /БС[\-_]/i.test(name)) trackType = 'запись';
+      else if (/\b(?:Р|РЕП)[\s\-_0-9]*/i.test(name) || /Р[\-_]/i.test(name)) trackType = 'запись';
+      else if (/\b(?:К|КВ|концерт|live)[\s\-_0-9]*/i.test(name) || /К[\-_]/i.test(name)) trackType = 'импро';
+      else if (/минус|minus|instrumental/i.test(name)) trackType = 'минус';
+
+      let clean = name
+        .replace(/^[\d]{1,4}[-_\.][\d]{1,4}[-_\.\s]*/, '')
+        .replace(/^[\d]{1,4}[-_\.\s]+/, '')
+        .trim();
+
+      clean = clean
+        .replace(/\b(?:БС|ПБС|К|КВ|Р)[\s\-_0-9]+/gi, ' ')
+        .replace(/БС[-_\s]+[\d\-_]+/gi, ' ')
+        .replace(/К[-_\s]+[\d\-_]+/gi, ' ')
+        .replace(/\b\d{4}[-_]\d{2}[-_]\d{2}\b/g, ' ')
+        .replace(/\b\d{2}\.\d{2}\.\d{4}\b/g, ' ')
+        .replace(/\b\d{4}\s+\d{2}\s+\d{2}\b/g, ' ')
+        .replace(/[\(!%+\?]+\s*[\)!%+\?]*/g, ' ')
+        .replace(/\([^)]*(?:концерт|live|фабрика хвалы|блюз|молитва|мигуны|аккордеон|Артем|СН|СВ|РОЦК|элгитара|драйва|стиха|баяна|медленно|чуть|благодатная)[^)]*\)/gi, ' ')
+        .replace(/-026\s+почти\s+ровно\s+\d+\s+всегда/gi, ' ')
+        .replace(/_/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const variants = [clean];
+      const parenMatch = clean.match(/^([^(]+)\s*\(([^)]+)\)/);
+      if (parenMatch) {
+        variants.push(parenMatch[1].trim());
+        variants.push(parenMatch[2].trim());
+      }
+      const plusMatch = clean.match(/^([^+]+)\s*\+\s*(.+)$/);
+      if (plusMatch) {
+        variants.push(plusMatch[1].trim());
+        variants.push(plusMatch[2].trim());
+      }
+
+      return { variants, trackType, cleanTitle: clean };
+    }
+
+    function matchTrackToSongAdmin(filename, songs, defaultBatchType) {
+      if (!filename || !songs || !songs.length) return null;
+      const legacyMatch = filename.match(/^0*([0-9]{1,4})[_-]([a-zA-Z0-9а-яА-ЯёЁ]+)[_-](.*)$/i);
+      if (legacyMatch) {
+        const rawNum = parseInt(legacyMatch[1], 10);
+        const sId = rawNum.toString().padStart(4, '0');
+        const rawNumStr = String(rawNum);
+        const found = songs.find(s => s.id === sId || s.id === rawNumStr || String(s.number) === rawNumStr);
+        if (found) {
+          let rType = legacyMatch[2].toLowerCase();
+          let effType = 'альбом';
+          if (rType.startsWith('альбом') || rType === 'studio') effType = 'альбом';
+          else if (rType.startsWith('запись') || rType === 'rehearsal' || rType.startsWith('rep')) effType = 'запись';
+          else if (rType.startsWith('минус') || rType === 'chords' || rType === 'minus') effType = 'минус';
+          else if (rType.startsWith('импро') || rType === 'live') effType = 'импро';
+          else effType = rType;
+          return { song: found, type: effType, matchMode: 'legacy_id', score: 1000, cleanTitle: legacyMatch[3] };
+        }
+      }
+
+      const { variants, trackType, cleanTitle } = cleanFilenameToTitleVariantsAdmin(filename, defaultBatchType);
+      let bestSong = null;
+      let bestScore = -1;
+
+      for (const v of variants) {
+        const normV = normalizeSearchTextAdmin(v);
+        if (!normV || normV.length < 2) continue;
+        const vWords = normV.split(' ').filter(w => w.length > 2);
+
+        for (const s of songs) {
+          const sNorm = normalizeSearchTextAdmin(s.title);
+          const sAlt = normalizeSearchTextAdmin(s.theme || s.alttheme || s.alt_title || '');
+          const sLyr = normalizeSearchTextAdmin(s.lyrics || s.body_plain || '');
+          if (!sNorm) continue;
+
+          let score = 0;
+          if (normV === sNorm || normV === sAlt) {
+            score = 1000;
+          } else if (normV.startsWith(sNorm) || sNorm.startsWith(normV)) {
+            score = 800;
+          } else if (sNorm.includes(normV) || normV.includes(sNorm)) {
+            score = 650;
+          } else {
+            const sWords = sNorm.split(' ').filter(w => w.length > 2);
+            let common = 0;
+            for (const w of vWords) {
+              if (sWords.includes(w)) common++;
+            }
+            if (common >= 2 && (common === vWords.length || common >= sWords.length * 0.5)) {
+              score = 500 + common * 40;
+            } else if (common === 1 && vWords.length === 1 && sWords.length === 1) {
+              score = 450;
+            } else if (vWords.length >= 2) {
+              if (sLyr.includes(normV)) {
+                score = 480;
+              } else {
+                let lyrMatches = 0;
+                for (const w of vWords) {
+                  if (sLyr.includes(w)) lyrMatches++;
+                }
+                if (lyrMatches >= 2 && lyrMatches === vWords.length) {
+                  score = 450;
+                } else if (lyrMatches >= 2 && lyrMatches >= vWords.length * 0.6) {
+                  score = 400 + lyrMatches * 30;
+                }
+              }
+            } else if (vWords.length === 1 && vWords[0].length >= 4) {
+              if (sWords.some(sw => sw.startsWith(vWords[0]) || vWords[0].startsWith(sw))) {
+                score = 380;
+              }
+            }
+          }
+
+          if (normV.length >= 5 && sNorm.length >= 5) {
+            const subV = normV.slice(0, 7);
+            const subS = sNorm.slice(0, 7);
+            if (subV === subS && score < 600) {
+              score = Math.max(score, 600);
+            }
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestSong = s;
+          }
+        }
+      }
+
+      return {
+        song: bestSong,
+        type: trackType,
+        matchMode: 'fuzzy',
+        score: Math.max(0, bestScore),
+        cleanTitle
+      };
+    }
+
+    // Run matching analysis
+    document.getElementById('btn-analyze-audio-matching')?.addEventListener('click', () => {
+      const log = document.getElementById('audio-rename-log');
+      if (loadedAudioFiles.length === 0) {
+        alert('Сначала выберите папку или аудиофайлы');
+        return;
+      }
+
+      const defaultBatchType = document.getElementById('audio-batch-type-select').value;
+      audioMatches = [];
+      log.textContent = `[Анализ]: Сканирование ${loadedAudioFiles.length} файлов и сопоставление с реестром песен (${dbSongs.length} наименований)...\n`;
+
+      let highConfidence = 0;
+      let issuesCount = 0;
+
+      loadedAudioFiles.forEach((file, fIdx) => {
+        const match = matchTrackToSongAdmin(file.name, dbSongs, defaultBatchType);
+        const ext = file.name.slice(file.name.lastIndexOf('.'));
+        const bestSong = match ? match.song : null;
+        const score = match ? match.score : 0;
+        const trackType = match ? match.type : defaultBatchType;
+
+        // Понятное каноническое имя трека
+        let proposedTitle = '';
+        if (bestSong) {
+          proposedTitle = `${bestSong.title || file.name.replace(/\.[^/.]+$/, '')}`;
+        } else {
+          proposedTitle = match ? (match.cleanTitle || file.name.replace(/\.[^/.]+$/, '')) : file.name.replace(/\.[^/.]+$/, '');
+        }
+
+        let proposedName = '';
+        if (bestSong && score >= 350) {
+          const sId = String(bestSong.id).padStart(4, '0');
+          // Если трек типа "альбом" — чистое название песни с ID, если другой тип — с указанием типа
+          if (trackType === 'альбом') {
+            proposedName = `${sId} - ${bestSong.title}${ext}`;
+          } else {
+            proposedName = `${sId} - ${bestSong.title} (${trackType})${ext}`;
+          }
+          if (score >= 600) highConfidence++;
+          else issuesCount++;
+        } else {
+          proposedName = `[НЕ ОПОЗНАНО] ${file.name}`;
+          issuesCount++;
+        }
+
+        audioMatches.push({
+          index: fIdx,
+          file,
+          bestSong,
+          score,
+          trackType,
+          isIssue: (!bestSong || score < 600),
+          proposedName,
+          customName: proposedName,
+          checked: !!bestSong && score >= 350
+        });
+      });
+
+      log.textContent += `[Результат]: Успешно сопоставлено: ${loadedAudioFiles.length - issuesCount} файлов. Расхождений / требуют проверки: ${issuesCount}.\n`;
+      document.getElementById('btn-direct-folder-rename').style.display = 'inline-flex';
+      document.getElementById('btn-execute-audio-rename').style.display = 'inline-flex';
+
+      renderAudioMatchesTable();
+    });
+
+    function renderAudioMatchesTable() {
+      const tbody = document.getElementById('audio-rename-tbody');
+      const container = document.getElementById('audio-matching-container');
+      const stats = document.getElementById('audio-matching-stats');
+      tbody.innerHTML = '';
+      container.style.display = 'block';
+
+      const totalCount = audioMatches.length;
+      const issuesCount = audioMatches.filter(m => m.isIssue).length;
+      const okCount = totalCount - issuesCount;
+
+      stats.innerHTML = `Всего файлов: <strong>${totalCount}</strong> | Точно распознано: <span style="color: #16a34a; font-weight: 700;">${okCount}</span> | Расхождений: <span style="color: #dc2626; font-weight: 700;">${issuesCount}</span>`;
+
+      const visibleMatches = audioMatches.filter(m => {
+        if (audioFilterMode === 'issues') return m.isIssue;
+        return true;
+      });
+
+      visibleMatches.forEach((m) => {
+        const tr = document.createElement('tr');
+        if (m.isIssue) {
+          tr.style.background = '#fef2f2';
+        }
+
+        let badgeHtml = '';
+        if (!m.bestSong || m.score < 350) {
+          badgeHtml = '<span class="badge" style="background: #dc2626; color: #fff;">Не найдено</span>';
+        } else if (m.score < 600) {
+          badgeHtml = '<span class="badge" style="background: #ea580c; color: #fff;">Сомнение</span>';
+        } else {
+          badgeHtml = '<span class="badge" style="background: #16a34a; color: #fff;">✓ Точно</span>';
+        }
+
+        tr.innerHTML = `
+          <td style="text-align: center;">
+            <input type="checkbox" class="audio-match-check" data-index="${m.index}" ${m.checked ? 'checked' : ''}>
+          </td>
+          <td style="font-family: monospace; font-size: 0.8rem; word-break: break-all;">
+            ${m.file.name}
+          </td>
+          <td style="text-align: center;">
+            ${badgeHtml}
+          </td>
+          <td>
+            <select class="form-control audio-song-selector" data-index="${m.index}" style="font-size: 0.8rem; padding: 0.25rem 0.5rem; font-weight: 600;">
+              <option value="">-- Не выбрано / Не сопоставлено --</option>
+              ${dbSongs.map(s => {
+                const isSel = m.bestSong && String(m.bestSong.id) === String(s.id) ? 'selected' : '';
+                return `<option value="${s.id}" ${isSel}>#${s.id} — ${s.title}</option>`;
+              }).join('')}
+            </select>
+          </td>
+          <td>
+            <input type="text" class="form-control audio-newname-input" data-index="${m.index}" value="${m.customName}" style="font-family: monospace; font-size: 0.8rem; font-weight: 700; color: #1e3a8a;">
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Hook song selector change to update proposed/custom name dynamically
+      tbody.querySelectorAll('.audio-song-selector').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.dataset.index, 10);
+          const sid = e.target.value;
+          const m = audioMatches[idx];
+          const ext = m.file.name.slice(m.file.name.lastIndexOf('.'));
+          const s = dbSongs.find(x => String(x.id) === String(sid));
+
+          if (s) {
+            m.bestSong = s;
+            m.isIssue = false;
+            m.checked = true;
+            const sId = String(s.id).padStart(4, '0');
+            if (m.trackType === 'альбом') {
+              m.customName = `${sId} - ${s.title}${ext}`;
+            } else {
+              m.customName = `${sId} - ${s.title} (${m.trackType})${ext}`;
+            }
+          } else {
+            m.bestSong = null;
+            m.isIssue = true;
+            m.customName = `[НЕ ОПОЗНАНО] ${m.file.name}`;
+          }
+
+          renderAudioMatchesTable();
+        });
+      });
+
+      // Hook direct edits in input
+      tbody.querySelectorAll('.audio-newname-input').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const idx = parseInt(e.target.dataset.index, 10);
+          audioMatches[idx].customName = e.target.value.trim();
+        });
+      });
+
+      tbody.querySelectorAll('.audio-match-check').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.dataset.index, 10);
+          audioMatches[idx].checked = e.target.checked;
+        });
+      });
+    }
+
+    document.getElementById('btn-filter-audio-all')?.addEventListener('click', () => {
+      audioFilterMode = 'all';
+      document.getElementById('btn-filter-audio-all').classList.add('active');
+      document.getElementById('btn-filter-audio-issues').classList.remove('active');
+      renderAudioMatchesTable();
+    });
+
+    document.getElementById('btn-filter-audio-issues')?.addEventListener('click', () => {
+      audioFilterMode = 'issues';
+      document.getElementById('btn-filter-audio-issues').classList.add('active');
+      document.getElementById('btn-filter-audio-all').classList.remove('active');
+      renderAudioMatchesTable();
+    });
+
+    document.getElementById('audio-rename-master-check')?.addEventListener('change', (e) => {
+      const isChecked = e.target.checked;
+      audioMatches.forEach(m => m.checked = isChecked);
+      document.querySelectorAll('.audio-match-check').forEach(cb => cb.checked = isChecked);
+    });
+
+    document.getElementById('btn-reset-audio-matching')?.addEventListener('click', () => {
+      loadedAudioFiles = [];
+      audioMatches = [];
+      document.getElementById('audio-matching-container').style.display = 'none';
+      document.getElementById('btn-direct-folder-rename').style.display = 'none';
+      document.getElementById('btn-execute-audio-rename').style.display = 'none';
+      document.getElementById('audio-rename-log').textContent = '[Ожидание выбора папки с аудиофайлами...]';
+    });
+
+    // Прямое переименование на лету в выбранной папке
+    document.getElementById('btn-direct-folder-rename')?.addEventListener('click', async () => {
+      const log = document.getElementById('audio-rename-log');
+      const approved = audioMatches.filter(m => m.checked);
+      if (approved.length === 0) {
+        alert('Выберите хотя бы один файл для переименования');
+        return;
+      }
+
+      if (!('showDirectoryPicker' in window)) {
+        alert('Ваш браузер не поддерживает прямое переименование файлов на диске (File System Access API).\nИспользуйте кнопку «Скачать утверждённые файлы (ZIP)».');
+        return;
+      }
+
+      try {
+        log.textContent += `[Выбор папки]: Укажите папку на диске для выдачи прав на переименование...\n`;
+        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        let renamedCount = 0;
+
+        for (const m of approved) {
+          const customName = m.customName;
+          if (m.file.name === customName) continue;
+
+          try {
+            const origFileHandle = await dirHandle.getFileHandle(m.file.name);
+            const origFile = await origFileHandle.getFile();
+
+            const newFileHandle = await dirHandle.getFileHandle(customName, { create: true });
+            const writable = await newFileHandle.createWritable();
+            await writable.write(await origFile.arrayBuffer());
+            await writable.close();
+
+            await dirHandle.removeEntry(m.file.name);
+            renamedCount++;
+
+            log.textContent += `  ✓ Переименован: ${m.file.name} -> ${customName}\n`;
+
+            // Регистрация в базе аудио
+            if (m.bestSong) {
+              const existingIdx = dbAudio.findIndex(a => a.filename === customName || (a.song_id === m.bestSong.id && a.type === m.trackType));
+              const entry = {
+                song_id: m.bestSong.id,
+                type: m.trackType,
+                label: m.bestSong.title || 'Аудиозапись',
+                filename: customName
+              };
+              if (existingIdx !== -1) dbAudio[existingIdx] = entry;
+              else dbAudio.push(entry);
+            }
+          } catch (fileErr) {
+            log.textContent += `  ✕ Не удалось переименовать ${m.file.name}: ${fileErr.message}\n`;
+          }
+        }
+
+        renderAudio();
+        saveDb();
+
+        log.textContent += `[УСПЕХ]: На лету переименовано ${renamedCount} файлов прямо в папке на диске!\n`;
+        alert(`Успешно переименовано ${renamedCount} файлов прямо в вашей папке на диске!`);
+
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          log.textContent += `[Ошибка доступа]: ${err.message}\n`;
+          alert('Ошибка доступа к папке: ' + err.message);
+        }
+      }
+    });
+
+    // Скачивание архивом утверждённых файлов
+    document.getElementById('btn-execute-audio-rename')?.addEventListener('click', async () => {
+      const log = document.getElementById('audio-rename-log');
+      const approved = audioMatches.filter(m => m.checked);
+      if (approved.length === 0) {
+        alert('Выберите хотя бы один файл для переименования');
+        return;
+      }
+
+      log.textContent += `[Упаковка ZIP]: Подготовка архива с утверждёнными файлами...\n`;
+
+      try {
+        const zip = new JSZip();
+        let count = 0;
+
+        for (const m of approved) {
+          const customName = m.customName;
+          zip.file(customName, m.file);
+          count++;
+
+          if (m.bestSong) {
+            const existingIdx = dbAudio.findIndex(a => a.filename === customName || (a.song_id === m.bestSong.id && a.type === m.trackType));
+            const entry = {
+              song_id: m.bestSong.id,
+              type: m.trackType,
+              label: m.bestSong.title || 'Аудиозапись',
+              filename: customName
+            };
+            if (existingIdx !== -1) dbAudio[existingIdx] = entry;
+            else dbAudio.push(entry);
+          }
+        }
+
+        renderAudio();
+        saveDb();
+
+        log.textContent += `[Генерация ZIP]: Сжатие ${count} аудиофайлов...\n`;
+        const blob = await zip.generateAsync({ type: 'blob' }, (metadata) => {
+          if (metadata.percent % 25 === 0) {
+            log.textContent += `  Прогресс: ${Math.round(metadata.percent)}%\n`;
+          }
+        });
+
+        const zipFilename = `audio_approved_${formatBackupTimestamp()}.zip`;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = zipFilename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        log.textContent += `[УСПЕХ]: Архив «${zipFilename}» успешно сформирован и скачан!\n`;
+        alert(`Успешно переименовано и упаковано в архив ${count} аудиозаписей!`);
+
+      } catch (err) {
+        log.textContent += `[Ошибка архивации]: ${err.message}\n`;
+        alert('Ошибка при упаковке ZIP: ' + err.message);
+      }
+    });
+
+    // СЛИЯНИЕ ЗАМЕТОК МУЗЫКАНТОВ В songs.csv
+    // ==========================================
+    document.getElementById('btn-merge-musician-notes')?.addEventListener('click', async () => {
+      const fileInput = document.getElementById('input-merge-musician-notes');
+      const statusEl = document.getElementById('notes-merge-status');
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert('Пожалуйста, выберите файл заметок (notes_team_*.json или user_notes.csv)');
+        return;
+      }
+
+      const file = fileInput.files[0];
+      try {
+        const text = await file.text();
+        let notesMap = {}; // songId -> notes string
+        let customFieldsMap = {}; // songId -> { user1, user2, user3 }
+        let customPlaylists = [];
+        let customPlaylistItems = [];
+
+        if (file.name.endsWith('.json') || text.trim().startsWith('{')) {
+          const parsed = JSON.parse(text);
+          if (parsed.taggedSongNotes) {
+            notesMap = parsed.taggedSongNotes;
+          } else if (typeof parsed === 'object' && !parsed.songCustomFields) {
+            notesMap = parsed;
+          }
+          if (parsed.songCustomFields && typeof parsed.songCustomFields === 'object') {
+            customFieldsMap = parsed.songCustomFields;
+          }
+          if (Array.isArray(parsed.customPlaylists)) {
+            customPlaylists = parsed.customPlaylists;
+          }
+          if (Array.isArray(parsed.playlistItems)) {
+            customPlaylistItems = parsed.playlistItems;
+          }
+        } else {
+          // CSV format (id;notes or song_id;notes)
+          const records = parseCsvToRecords(text);
+          records.forEach(r => {
+            const sid = String(r.id || r.song_id || '').padStart(4, '0');
+            const n = r.notes || r.note || r.user_note || '';
+            if (sid && n) notesMap[sid] = n;
+            if (sid && (r.user1 || r.user2 || r.user3)) {
+              customFieldsMap[sid] = {
+                user1: r.user1 || '',
+                user2: r.user2 || '',
+                user3: r.user3 || ''
+              };
+            }
+          });
+        }
+
+        const noteKeys = Object.keys(notesMap);
+        const fieldKeys = Object.keys(customFieldsMap);
+        const allSongIds = Array.from(new Set([...noteKeys, ...fieldKeys]));
+
+        if (allSongIds.length === 0 && customPlaylists.length === 0) {
+          alert('В выбранном файле не найдены заметки, метки user1..3 или списки песен.');
+          return;
+        }
+
+        createAutomatedTableBackup('songs', 'pre_notes_merge');
+
+        let updatedNotesCount = 0;
+        let updatedFieldsCount = 0;
+
+        allSongIds.forEach(sid => {
+          const normId = String(sid).padStart(4, '0');
+          const song = dbSongs.find(s => s.id === normId || String(parseInt(s.id, 10)) === String(parseInt(sid, 10)));
+          if (song) {
+            // 1. Слияние заметок и тэгов ролей [leader], [piano]...
+            if (notesMap[sid]) {
+              const incomingNotes = String(notesMap[sid]).trim();
+              if (!song.notes || !song.notes.trim()) {
+                song.notes = incomingNotes;
+              } else {
+                // Умное слияние по тэгам ролей
+                const roleRegex = /\[(leader|piano|bayan|electric|bass|drums)\]([^\[]*)/gi;
+                let match;
+                let hasRoleTags = false;
+                while ((match = roleRegex.exec(incomingNotes)) !== null) {
+                  hasRoleTags = true;
+                  const roleTag = match[1].toLowerCase();
+                  const roleVal = (match[2] || '').trim();
+                  if (roleVal) {
+                    const tagPattern = new RegExp('\\\\[' + roleTag + '\\\\]([^\\\\[]*)', 'i');
+                    if (tagPattern.test(song.notes)) {
+                      song.notes = song.notes.replace(tagPattern, '[' + roleTag + '] ' + roleVal);
+                    } else {
+                      song.notes = (song.notes.trim() + '\n[' + roleTag + '] ' + roleVal).trim();
+                    }
+                  }
+                }
+                if (!hasRoleTags) {
+                  if (!song.notes.includes(incomingNotes)) {
+                    song.notes = (song.notes.trim() + ' ' + incomingNotes).trim();
+                  }
+                }
+              }
+              updatedNotesCount++;
+            }
+
+            // 2. Слияние пользовательских полей user1, user2, user3
+            if (customFieldsMap[sid]) {
+              const cf = customFieldsMap[sid];
+              let fieldUpdated = false;
+              if (cf.user1 !== undefined && String(cf.user1).trim()) { song.user1 = String(cf.user1).trim(); fieldUpdated = true; }
+              if (cf.user2 !== undefined && String(cf.user2).trim()) { song.user2 = String(cf.user2).trim(); fieldUpdated = true; }
+              if (cf.user3 !== undefined && String(cf.user3).trim()) { song.user3 = String(cf.user3).trim(); fieldUpdated = true; }
+              if (fieldUpdated) updatedFieldsCount++;
+            }
+          }
+        });
+
+        // 3. Слияние импортированных плейлистов если есть
+        let importedPlaylistsCount = 0;
+        if (customPlaylists.length > 0 && dbTables.playlists) {
+          customPlaylists.forEach(pl => {
+            if (!pl || !pl.id) return;
+            const existingIdx = dbTables.playlists.findIndex(p => p.id === pl.id);
+            if (existingIdx !== -1) {
+              dbTables.playlists[existingIdx] = Object.assign({}, dbTables.playlists[existingIdx], pl);
+            } else {
+              dbTables.playlists.push(pl);
+            }
+            importedPlaylistsCount++;
+          });
+          localStorage.setItem('ov_admin_playlists_table', JSON.stringify(dbTables.playlists));
+        }
+
+        if (customPlaylistItems.length > 0 && dbTables.playlist_items) {
+          customPlaylistItems.forEach(item => {
+            if (!item || !item.playlist_id) return;
+            const exists = dbTables.playlist_items.some(it => it.playlist_id === item.playlist_id && String(it.song_id).padStart(4, '0') === String(item.song_id).padStart(4, '0'));
+            if (!exists) {
+              dbTables.playlist_items.push(item);
+            }
+          });
+          localStorage.setItem('ov_admin_playlist_items_table', JSON.stringify(dbTables.playlist_items));
+        }
+
+        dbTables.songs = dbSongs;
+        localStorage.setItem('ov_admin_songs', JSON.stringify(dbSongs));
+        localStorage.setItem('ov_admin_songs_table', JSON.stringify(dbSongs));
+        saveDb();
+        renderCatalog();
+        updateTableStatCounts();
+
+        const msg = `✓ Успешно объединено: заметок для ${updatedNotesCount} песен, пользовательских меток (user1..3) для ${updatedFieldsCount} песен` + (importedPlaylistsCount ? `, списков: ${importedPlaylistsCount}` : '') + '! Общий каталог песен обновлен.';
+        if (statusEl) statusEl.textContent = msg;
+        alert(msg + '\n\nТеперь можно нажать «📥 Скачать songs.csv», и в итоговом файле будут все новые заметки и метки музыкантов.');
+      } catch (err) {
+        alert('Ошибка при слиянии заметок: ' + err.message);
+      }
+    });
+
+    // 10. INDIVIDUAL TABLE EXPORT & IMPORT ENGINE
+    // ==========================================
+    function updateTableStatCounts() {
+      SUPPORTED_TABLES.forEach(tbl => {
+        const el = document.getElementById('stat-count-' + tbl);
+        if (el) {
+          const count = dbTables[tbl] ? dbTables[tbl].length : 0;
+          el.textContent = count + ' строк';
+        }
+      });
+    }
+
+    window.exportSingleTableCsv = function(tableName) {
+      const data = dbTables[tableName] || [];
+      if (data.length === 0) {
+        alert('Таблица ' + tableName + ' пуста.');
+        return;
+      }
+      const keys = Object.keys(data[0]);
+      const csvLines = [keys.join(';')];
+      data.forEach(row => {
+        const line = keys.map(k => {
+          let v = row[k] !== undefined && row[k] !== null ? String(row[k]) : '';
+          if (v.includes(';') || v.includes('"') || v.includes('\n') || v.includes('\r')) {
+            v = '"' + v.replace(/"/g, '""') + '"';
+          }
+          return v;
+        }).join(';');
+        csvLines.push(line);
+      });
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${tableName}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    };
+
+    window.importSingleTableCsv = async function(event, tableName) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      if (!confirm(`Вы действительно хотите заменить данные таблицы [${tableName}] содержимым файла ${file.name}? Перед заменой будет создана резервная копия.`)) {
+        event.target.value = '';
+        return;
+      }
+
+      // Mandatory backup
+      const backupFile = createAutomatedTableBackup(tableName, 'single_import');
+
+      try {
+        const text = await file.text();
+        const records = parseCsvToRecords(text);
+        if (records.length === 0) {
+          alert('Файл не содержит записей или имеет неверный формат.');
+          return;
+        }
+
+        dbTables[tableName] = records;
+        localStorage.setItem(`ov_admin_${tableName}`, JSON.stringify(records));
+
+        if (tableName === 'songs') {
+          dbSongs = records;
+          saveDb();
+          renderCatalog();
+        } else if (tableName === 'audio') {
+          dbAudio = records;
+          renderAudio();
+        }
+
+        updateTableStatCounts();
+        alert(`Таблица [${tableName}] успешно обновлена! Загружено ${records.length} записей.
+Создан бэкап: ${backupFile}`);
+      } catch (err) {
+        alert('Ошибка при импорте таблицы: ' + err.message);
+      } finally {
+        event.target.value = '';
+      }
+    };
+
+    // Re-initialize from embedded CSVs
+    document.getElementById('btn-reinit-from-embedded')?.addEventListener('click', () => {
+      if (!confirm('Сбросить текущее состояние всех таблиц админ-панели к оригинальным файлам CSV, лежащим в дистрибутиве?')) return;
+      SUPPORTED_TABLES.forEach(tbl => {
+        if (EMBEDDED_TABLES_RAW[tbl]) {
+          dbTables[tbl] = parseCsvToRecords(EMBEDDED_TABLES_RAW[tbl]);
+          localStorage.setItem(`ov_admin_${tbl}`, JSON.stringify(dbTables[tbl]));
+        }
+      });
+      dbSongs = dbTables.songs;
+      dbAudio = dbTables.audio;
+      saveDb();
+      renderCatalog();
+      renderAudio();
+      updateTableStatCounts();
+      alert('Все таблицы успешно сброшены и инициализированы из встроенных файлов сборника!');
+    });
+
+    // Update stats on initial load
+    setTimeout(updateTableStatCounts, 50);
+
+  
+
+    
+
+
 
 // ==========================================
 // 7. КОМПИЛЯЦИЯ АВТОНОМНОГО ОГНЕННЫЙВЕТЕР.HTML
 // ==========================================
+
+    }
+
+// =========================================================================
+// ЭКСПОРТ СБОРНИКА В DOCX И PDF (ФОРМАТ А4: СОДЕРЖАНИЕ + ПЕСНИ ПО 1 НА ЛИСТ)
+// =========================================================================
+
+function getSongbookSongsToExport(sourceType) {
+  if (sourceType === 'playlist') {
+    if (!activePlaylistId) {
+      alert('Сначала выберите плейлист в разделе «Редактор канонических списков».');
+      return [];
+    }
+    const pl = dbPlaylists.find(p => p.id === activePlaylistId);
+    const items = dbPlaylistItems.filter(it => it.playlist_id === activePlaylistId);
+    items.sort((a, b) => (parseInt(a.order, 10) || 0) - (parseInt(b.order, 10) || 0));
+    const result = [];
+    items.forEach(it => {
+      const s = dbSongs.find(song => String(song.id).padStart(4, '0') === String(it.song_id).padStart(4, '0'));
+      if (s) result.push(s);
+    });
+    return result;
+  }
+  // Весь реестр песен, отсортированный по ID
+  const all = [...dbSongs];
+  all.sort((a, b) => (parseInt(a.id, 10) || 0) - (parseInt(b.id, 10) || 0));
+  return all;
+}
+
+// 1. Экспорт в PDF / Печать A4 через изолированный iframe с разрывами страниц page-break-after
+window.exportSongbookPdf = function(sourceType) {
+  const songs = getSongbookSongsToExport(sourceType);
+  if (!songs.length) return;
+
+  const titlePrefix = sourceType === 'playlist' ? 'Плейлист' : 'Сборник';
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow.document;
+  doc.open();
+  doc.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Сборник песен — Огненный ветер</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 15mm 15mm 15mm 15mm;
+    }
+    @media print {
+      body {
+        margin: 0;
+        background: #fff;
+        color: #000;
+        font-family: 'PT Serif', 'Times New Roman', serif;
+      }
+      .page-break {
+        page-break-after: always;
+        break-after: page;
+      }
+      .no-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+    }
+    body {
+      font-family: 'PT Serif', 'Times New Roman', serif;
+      line-height: 1.35;
+      font-size: 11pt;
+      color: #000;
+      background: #fff;
+      padding: 10mm;
+    }
+    .cover-title {
+      font-size: 28pt;
+      font-weight: 800;
+      text-align: center;
+      margin-top: 50mm;
+      margin-bottom: 5mm;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .cover-sub {
+      font-size: 14pt;
+      text-align: center;
+      color: #555;
+      margin-bottom: 20mm;
+    }
+    .toc-title {
+      font-size: 18pt;
+      font-weight: 800;
+      border-bottom: 2px solid #000;
+      padding-bottom: 3mm;
+      margin-bottom: 6mm;
+      text-align: center;
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2mm 8mm;
+      font-size: 9pt;
+      line-height: 1.3;
+    }
+    .toc-item {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dotted #ccc;
+      padding: 1mm 0;
+    }
+    .song-card-page {
+      min-height: 250mm;
+      display: flex;
+      flex-direction: column;
+    }
+    .song-header {
+      border-bottom: 1.5px solid #000;
+      padding-bottom: 3mm;
+      margin-bottom: 4mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .song-title {
+      font-size: 15pt;
+      font-weight: 800;
+    }
+    .song-meta {
+      font-size: 10pt;
+      font-style: italic;
+      color: #444;
+    }
+    .song-body {
+      font-family: 'PT Serif', 'Times New Roman', serif;
+      font-size: 10pt;
+      line-height: 1.3;
+      white-space: pre-wrap;
+      column-count: 2;
+      column-gap: 8mm;
+    }
+    .song-chord-line {
+      font-family: monospace;
+      font-weight: 700;
+      color: #000;
+      font-size: 9.5pt;
+      line-height: 1.1;
+    }
+    .song-lyric-line {
+      font-size: 9.5pt;
+      line-height: 1.25;
+      margin-bottom: 1.5mm;
+    }
+    .song-section-tag {
+      font-weight: 700;
+      color: #222;
+      margin-top: 2.5mm;
+      margin-bottom: 1mm;
+      font-size: 9.5pt;
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. ТИТУЛЬНЫЙ ЛИСТ -->
+  <div class="page-break">
+    <div class="cover-title">ОГНЕННЫЙ ВЕТЕР</div>
+    <div class="cover-sub">${titlePrefix} песен и аккордов (${songs.length} песен)</div>
+    <div style="text-align: center; font-size: 10pt; color: #777; margin-top: 80mm;">
+      Сгенерировано в приложении «Огненный ветер» • ${new Date().toLocaleDateString('ru')}
+    </div>
+  </div>
+
+  <!-- 2. СОДЕРЖАНИЕ (TOC) -->
+  <div class="page-break">
+    <div class="toc-title">СОДЕРЖАНИЕ</div>
+    <div class="toc-grid">
+      ${songs.map((s, idx) => `
+        <div class="toc-item">
+          <span><strong>#${String(s.id).padStart(4, '0')}</strong> ${escapeXml(s.title || 'Без названия')}</span>
+          <span style="color: #666;">${escapeXml(s.key || '')}</span>
+        </div>
+      `).join('')}
+    </div>
+  </div>
+
+  <!-- 3. КАЖДАЯ ПЕСНЯ НА ОТДЕЛЬНОМ ЛИСТЕ А4 -->
+  ${songs.map(song => {
+    const lines = (song.chordpro || song.lyrics || '').split(/\\r?\\n/);
+    let renderedHtml = '';
+    lines.forEach(l => {
+      const trimmed = l.trim();
+      if (!trimmed) {
+        renderedHtml += '<div style="height: 2mm;"></div>';
+        return;
+      }
+      if (/^\\[?(?:V\\d+|C\\d*|B\\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\\.|БР\\.)\\]?$/i.test(trimmed)) {
+        renderedHtml += `<div class="song-section-tag">${escapeXml(trimmed)}</div>`;
+        return;
+      }
+      if (l.startsWith('.')) {
+        renderedHtml += `<div class="song-chord-line">${escapeXml(l.substring(1))}</div>`;
+      } else {
+        // ChordPro format [Am]lyric
+        if (l.includes('[')) {
+          let chordsLine = '';
+          let lyricLine = '';
+          const regex = /\[([^\]]+)\]|([^\[]+)/g;
+          let m;
+          while ((m = regex.exec(l)) !== null) {
+            if (m[1]) {
+              const spaces = Math.max(0, lyricLine.length - chordsLine.length);
+              chordsLine += ' '.repeat(spaces) + m[1];
+            } else if (m[2]) {
+              lyricLine += m[2];
+            }
+          }
+          if (chordsLine.trim()) renderedHtml += `<div class="song-chord-line">${escapeXml(chordsLine)}</div>`;
+          renderedHtml += `<div class="song-lyric-line">${escapeXml(lyricLine || ' ')}</div>`;
+        } else {
+          renderedHtml += `<div class="song-lyric-line">${escapeXml(l)}</div>`;
+        }
+      }
+    });
+
+    return `
+      <div class="page-break song-card-page">
+        <div class="song-header">
+          <div class="song-title">#${String(song.id).padStart(4, '0')} ${escapeXml(song.title || 'Без названия')}</div>
+          <div class="song-meta">
+            ${song.key ? 'Тон: ' + escapeXml(song.key) : ''}
+            ${song.capo ? ' | Капо: ' + escapeXml(song.capo) : ''}
+            ${song.time_signature ? ' | ' + escapeXml(song.time_signature) : ''}
+          </div>
+        </div>
+        <div class="song-body">
+          ${renderedHtml}
+        </div>
+      </div>
+    `;
+  }).join('')}
+</body>
+</html>`);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow.focus();
+    iframe.contentWindow.print();
+    setTimeout(() => iframe.remove(), 2000);
+  }, 400);
+};
+
+// 2. Экспорт сборника в формат DOCX (A4: Содержание + каждая песня на отдельном листе)
+window.exportSongbookDocx = async function(sourceType) {
+  const songs = getSongbookSongsToExport(sourceType);
+  if (!songs.length) return;
+
+  const zip = new JSZip();
+
+  // Создаем канонический word/document.xml с разрывами страниц <w:br w:type="page"/>
+  let docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\\n' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\\n' +
+    '<w:body>\\n';
+
+  // ТИТУЛ
+  docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="3000" w:after="400"/></w:pPr>' +
+    '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="56"/></w:rPr>' +
+    '<w:t>ОГНЕННЫЙ ВЕТЕР</w:t></w:r></w:p>\\n';
+
+  docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="4000"/></w:pPr>' +
+    '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="28"/><w:color w:val="555555"/></w:rPr>' +
+    '<w:t>Сборник песен и аккордов (' + songs.length + ' песен)</w:t></w:r></w:p>\\n';
+
+  docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
+
+  // СОДЕРЖАНИЕ
+  docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="300"/></w:pPr>' +
+    '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="36"/></w:rPr>' +
+    '<w:t>СОДЕРЖАНИЕ</w:t></w:r></w:p>\\n';
+
+  songs.forEach(s => {
+    docXml += '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr>' +
+      '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="20"/></w:rPr>' +
+      '<w:t xml:space="preserve">#' + String(s.id).padStart(4, '0') + '  ' + escapeXml(s.title || '') + '</w:t></w:r>' +
+      (s.key ? '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="18"/><w:color w:val="666666"/></w:rPr><w:t xml:space="preserve">   [' + escapeXml(s.key) + ']</w:t></w:r>' : '') +
+      '</w:p>\\n';
+  });
+
+  docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
+
+  // ПЕСНИ (КАЖДАЯ НА ОТДЕЛЬНОМ ЛИСТЕ)
+  songs.forEach((s, idx) => {
+    // Заголовок песни
+    docXml += '<w:p><w:pPr><w:spacing w:before="200" w:after="160"/><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="000000"/></w:pBdr></w:pPr>' +
+      '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="30"/></w:rPr>' +
+      '<w:t xml:space="preserve">#' + String(s.id).padStart(4, '0') + '  ' + escapeXml(s.title || '') + '</w:t></w:r>' +
+      (s.key ? '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="22"/><w:color w:val="444444"/></w:rPr><w:t xml:space="preserve">   (Тон: ' + escapeXml(s.key) + ')</w:t></w:r>' : '') +
+      '</w:p>\\n';
+
+    // Тело песни
+    const textLines = (s.chordpro || s.lyrics || '').split(/\\r?\\n/);
+    textLines.forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        docXml += '<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>\\n';
+        return;
+      }
+      const isTag = /^\\[?(?:V\\d+|C\\d*|B\\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\\.|БР\\.)\\]?$/i.test(trimmed);
+      const isChords = line.startsWith('.');
+
+      docXml += '<w:p><w:pPr><w:spacing w:after="' + (isChords ? '20' : '80') + '"/></w:pPr>' +
+        '<w:r><w:rPr><w:rFonts w:ascii="' + (isChords ? 'Courier New' : 'Times New Roman') + '" w:hAnsi="' + (isChords ? 'Courier New' : 'Times New Roman') + '"/>' +
+        (isTag || isChords ? '<w:b/>' : '') +
+        '<w:sz w:val="' + (isChords ? '19' : '20') + '"/>' +
+        (isTag ? '<w:color w:val="0369a1"/>' : (isChords ? '<w:color w:val="b45309"/>' : '')) +
+        '</w:r><w:t xml:space="preserve">' + escapeXml(line) + '</w:t></w:r></w:p>\\n';
+    });
+
+    // Разрыв страницы после каждой песни (кроме последней)
+    if (idx < songs.length - 1) {
+      docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
+    }
+  });
+
+  docXml += '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>' +
+    '</w:body></w:document>';
+
+  // Добавляем файлы структуры DOCX
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('word/document.xml', docXml);
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Сборник_${songs.length}_песен_${new Date().toISOString().split('T')[0]}.docx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  alert(`✓ Сформирован файл DOCX со сборником (${songs.length} песен)!\\nКаждая песня оформлена на отдельном листе A4 после содержания.`);
+};
+
+
 function compileStandaloneLightReaderFromAdmin() {
   try {
     // P0 ЗАЩИТА: запрет компиляции при пустой базе
@@ -4737,6 +5858,12 @@ document.getElementById('btn-admin-compile-light-spa')?.addEventListener('click'
 document.addEventListener('DOMContentLoaded', async () => {
   setupAdminTabs();
   await restoreLocalState();
+  if (typeof initDocxStudioListeners === 'function') {
+    initDocxStudioListeners();
+  }
+  if (typeof initAudioBatchListeners === 'function') {
+    initAudioBatchListeners();
+  }
 });
 
 </script>
