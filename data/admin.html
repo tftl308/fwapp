@@ -5474,6 +5474,8 @@ let loadedAudioFiles = [];
 // =========================================================================
 // ЭКСПОРТ СБОРНИКА В DOCX И PDF (ФОРМАТ А4: СОДЕРЖАНИЕ + ПЕСНИ ПО 1 НА ЛИСТ)
 // =========================================================================
+// ЭКСПОРТ СБОРНИКА В DOCX И PDF (A4 С РАЗРЫВАМИ СТРАНИЦ)
+// =========================================================================
 
 function getSongbookSongsToExport(sourceType) {
   if (sourceType === 'playlist') {
@@ -5484,9 +5486,13 @@ function getSongbookSongsToExport(sourceType) {
     const pl = dbPlaylists.find(p => p.id === activePlaylistId);
     const items = dbPlaylistItems.filter(it => it.playlist_id === activePlaylistId);
     items.sort((a, b) => (parseInt(a.order, 10) || 0) - (parseInt(b.order, 10) || 0));
+    if (!items.length) {
+      alert('В выбранном списке пока нет песен.');
+      return [];
+    }
     const result = [];
     items.forEach(it => {
-      const s = dbSongs.find(song => String(song.id).padStart(4, '0') === String(it.song_id).padStart(4, '0'));
+      const s = dbSongs.find(x => x.id === it.song_id);
       if (s) result.push(s);
     });
     return result;
@@ -5497,7 +5503,7 @@ function getSongbookSongsToExport(sourceType) {
   return all;
 }
 
-// 1. Экспорт в PDF / Печать A4 через изолированный iframe с разрывами страниц page-break-after
+// 1. Экспорт в PDF / Печать A4 через изолированный iframe с разрывами страниц
 window.exportSongbookPdf = function(sourceType) {
   const songs = getSongbookSongsToExport(sourceType);
   if (!songs.length) return;
@@ -5514,213 +5520,119 @@ window.exportSongbookPdf = function(sourceType) {
 
   const doc = iframe.contentWindow.document;
   doc.open();
-  doc.write(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Сборник песен — Огненный ветер</title>
-  <style>
-    @page {
-      size: A4 portrait;
-      margin: 15mm 15mm 15mm 15mm;
-    }
-    @media print {
-      body {
-        margin: 0;
-        background: #fff;
-        color: #000;
-        font-family: 'PT Serif', 'Times New Roman', serif;
-      }
-      .page-break {
-        page-break-after: always;
-        break-after: page;
-      }
-      .no-break {
-        page-break-inside: avoid;
-        break-inside: avoid;
-      }
-    }
-    body {
-      font-family: 'PT Serif', 'Times New Roman', serif;
-      line-height: 1.35;
-      font-size: 11pt;
-      color: #000;
-      background: #fff;
-      padding: 10mm;
-    }
-    .cover-title {
-      font-size: 28pt;
-      font-weight: 800;
-      text-align: center;
-      margin-top: 50mm;
-      margin-bottom: 5mm;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .cover-sub {
-      font-size: 14pt;
-      text-align: center;
-      color: #555;
-      margin-bottom: 20mm;
-    }
-    .toc-title {
-      font-size: 18pt;
-      font-weight: 800;
-      border-bottom: 2px solid #000;
-      padding-bottom: 3mm;
-      margin-bottom: 6mm;
-      text-align: center;
-    }
-    .toc-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2mm 8mm;
-      font-size: 9pt;
-      line-height: 1.3;
-    }
-    .toc-item {
-      display: flex;
-      justify-content: space-between;
-      border-bottom: 1px dotted #ccc;
-      padding: 1mm 0;
-    }
-    .song-card-page {
-      min-height: 250mm;
-      display: flex;
-      flex-direction: column;
-    }
-    .song-header {
-      border-bottom: 1.5px solid #000;
-      padding-bottom: 3mm;
-      margin-bottom: 4mm;
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-    }
-    .song-title {
-      font-size: 15pt;
-      font-weight: 800;
-    }
-    .song-meta {
-      font-size: 10pt;
-      font-style: italic;
-      color: #444;
-    }
-    .song-body {
-      font-family: 'PT Serif', 'Times New Roman', serif;
-      font-size: 10pt;
-      line-height: 1.3;
-      white-space: pre-wrap;
-      column-count: 2;
-      column-gap: 8mm;
-    }
-    .song-chord-line {
-      font-family: monospace;
-      font-weight: 700;
-      color: #000;
-      font-size: 9.5pt;
-      line-height: 1.1;
-    }
-    .song-lyric-line {
-      font-size: 9.5pt;
-      line-height: 1.25;
-      margin-bottom: 1.5mm;
-    }
-    .song-section-tag {
-      font-weight: 700;
-      color: #222;
-      margin-top: 2.5mm;
-      margin-bottom: 1mm;
-      font-size: 9.5pt;
-    }
-  </style>
-</head>
-<body>
-  <!-- 1. ТИТУЛЬНЫЙ ЛИСТ -->
-  <div class="page-break">
-    <div class="cover-title">ОГНЕННЫЙ ВЕТЕР</div>
-    <div class="cover-sub">${titlePrefix} песен и аккордов (${songs.length} песен)</div>
-    <div style="text-align: center; font-size: 10pt; color: #777; margin-top: 80mm;">
-      Сгенерировано в приложении «Огненный ветер» • ${new Date().toLocaleDateString('ru')}
-    </div>
-  </div>
 
-  <!-- 2. СОДЕРЖАНИЕ (TOC) -->
-  <div class="page-break">
-    <div class="toc-title">СОДЕРЖАНИЕ</div>
-    <div class="toc-grid">
-      ${songs.map((s, idx) => `
-        <div class="toc-item">
-          <span><strong>#${String(s.id).padStart(4, '0')}</strong> ${escapeXml(s.title || 'Без названия')}</span>
-          <span style="color: #666;">${escapeXml(s.key || '')}</span>
-        </div>
-      `).join('')}
-    </div>
-  </div>
+  let htmlParts = [];
+  htmlParts.push('<' + '!DOCTYPE html>');
+  htmlParts.push('<' + 'html>');
+  htmlParts.push('<' + 'head>');
+  htmlParts.push('<' + 'meta charset="utf-8">');
+  htmlParts.push('<' + 'title>' + escapeXml('Сборник песен — Огненный ветер') + '<' + '/title>');
+  htmlParts.push('<' + 'style>');
+  htmlParts.push('@page { size: A4 portrait; margin: 15mm; }');
+  htmlParts.push('@media print { body { margin: 0; background: #fff; color: #000; font-family: "PT Serif", "Times New Roman", serif; } .page-break { page-break-after: always; break-after: page; } .no-break { page-break-inside: avoid; break-inside: avoid; } }');
+  htmlParts.push('body { font-family: "PT Serif", "Times New Roman", serif; line-height: 1.35; font-size: 11pt; color: #000; background: #fff; padding: 10mm; }');
+  htmlParts.push('.cover-title { font-size: 28pt; font-weight: 800; text-align: center; margin-top: 50mm; margin-bottom: 5mm; text-transform: uppercase; letter-spacing: 0.05em; }');
+  htmlParts.push('.cover-sub { font-size: 14pt; text-align: center; color: #555; margin-bottom: 20mm; }');
+  htmlParts.push('.toc-title { font-size: 18pt; font-weight: 800; border-bottom: 2px solid #000; padding-bottom: 3mm; margin-bottom: 6mm; text-align: center; }');
+  htmlParts.push('.toc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 8mm; font-size: 9pt; line-height: 1.3; }');
+  htmlParts.push('.toc-item { display: flex; justify-content: space-between; border-bottom: 1px dotted #ccc; padding-bottom: 1mm; }');
+  htmlParts.push('.song-card-page { height: 100%; box-sizing: border-box; page-break-after: always; break-after: page; }');
+  htmlParts.push('.song-header { border-bottom: 1.5px solid #222; padding-bottom: 3mm; margin-bottom: 4mm; display: flex; justify-content: space-between; align-items: baseline; }');
+  htmlParts.push('.song-title { font-size: 14pt; font-weight: 800; }');
+  htmlParts.push('.song-meta { font-size: 10pt; color: #444; font-weight: 600; }');
+  htmlParts.push('.song-body { font-family: monospace; font-size: 10pt; white-space: pre-wrap; line-height: 1.25; }');
+  htmlParts.push('.song-chord-line { font-weight: 700; color: #111; font-size: 9.5pt; line-height: 1.1; }');
+  htmlParts.push('.song-lyric-line { font-size: 9.5pt; line-height: 1.25; margin-bottom: 1.5mm; }');
+  htmlParts.push('.song-section-tag { font-weight: 700; color: #222; margin-top: 2.5mm; margin-bottom: 1mm; font-size: 9.5pt; }');
+  htmlParts.push('<' + '/style>');
+  htmlParts.push('<' + '/head>');
+  htmlParts.push('<' + 'body>');
 
-  <!-- 3. КАЖДАЯ ПЕСНЯ НА ОТДЕЛЬНОМ ЛИСТЕ А4 -->
-  ${songs.map(song => {
-    const lines = (song.chordpro || song.lyrics || '').split(/\\r?\\n/);
-    let renderedHtml = '';
-    lines.forEach(l => {
-      const trimmed = l.trim();
+  // 1. ТИТУЛЬНЫЙ ЛИСТ
+  htmlParts.push('<div class="page-break">');
+  htmlParts.push('<div class="cover-title">ОГНЕННЫЙ ВЕТЕР<' + '/div>');
+  htmlParts.push('<div class="cover-sub">' + escapeXml(titlePrefix) + ' песен и аккордов (' + songs.length + ' песен)<' + '/div>');
+  htmlParts.push('<div style="text-align: center; font-size: 10pt; color: #777; margin-top: 80mm;">Сгенерировано в приложении «Огненный ветер» • ' + new Date().toLocaleDateString('ru') + '<' + '/div>');
+  htmlParts.push('<' + '/div>');
+
+  // 2. СОДЕРЖАНИЕ (TOC)
+  htmlParts.push('<div class="page-break">');
+  htmlParts.push('<div class="toc-title">СОДЕРЖАНИЕ<' + '/div>');
+  htmlParts.push('<div class="toc-grid">');
+  songs.forEach(function(s) {
+    htmlParts.push('<div class="toc-item">');
+    htmlParts.push('<span><strong>#' + String(s.id).padStart(4, "0") + '</strong> ' + escapeXml(s.title || "Без названия") + '<' + '/span>');
+    htmlParts.push('<span style="color: #666;">' + escapeXml(s.key || "") + '<' + '/span>');
+    htmlParts.push('<' + '/div>');
+  });
+  htmlParts.push('<' + '/div>');
+  htmlParts.push('<' + '/div>');
+
+  // 3. КАЖДАЯ ПЕСНЯ НА ОТДЕЛЬНОМ ЛИСТЕ A4
+  songs.forEach(function(song) {
+    var rawLines = (song.chordpro || song.lyrics || '').split(/\r?\n/);
+    var renderedHtml = '';
+    rawLines.forEach(function(l) {
+      var trimmed = l.trim();
       if (!trimmed) {
-        renderedHtml += '<div style="height: 2mm;"></div>';
+        renderedHtml += '<div style="height: 2mm;"><' + '/div>';
         return;
       }
-      if (/^\\[?(?:V\\d+|C\\d*|B\\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\\.|БР\\.)\\]?$/i.test(trimmed)) {
-        renderedHtml += `<div class="song-section-tag">${escapeXml(trimmed)}</div>`;
+      if (/^\[?(?:V\d+|C\d*|B\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\.|БР\.)\]?$/i.test(trimmed)) {
+        renderedHtml += '<div class="song-section-tag">' + escapeXml(trimmed) + '<' + '/div>';
         return;
       }
       if (l.startsWith('.')) {
-        renderedHtml += `<div class="song-chord-line">${escapeXml(l.substring(1))}</div>`;
+        renderedHtml += '<div class="song-chord-line">' + escapeXml(l.substring(1)) + '<' + '/div>';
       } else {
-        // ChordPro format [Am]lyric
         if (l.includes('[')) {
-          let chordsLine = '';
-          let lyricLine = '';
-          const regex = /\[([^\]]+)\]|([^\[]+)/g;
-          let m;
-          while ((m = regex.exec(l)) !== null) {
+          var chordsLine = '';
+          var lyricLine = '';
+          var reg = new RegExp('\[([^\]]+)\]|([^\[]+)', 'g');
+          var m;
+          while ((m = reg.exec(l)) !== null) {
             if (m[1]) {
-              const spaces = Math.max(0, lyricLine.length - chordsLine.length);
+              var spaces = Math.max(0, lyricLine.length - chordsLine.length);
               chordsLine += ' '.repeat(spaces) + m[1];
             } else if (m[2]) {
               lyricLine += m[2];
             }
           }
-          if (chordsLine.trim()) renderedHtml += `<div class="song-chord-line">${escapeXml(chordsLine)}</div>`;
-          renderedHtml += `<div class="song-lyric-line">${escapeXml(lyricLine || ' ')}</div>`;
+          if (chordsLine.trim()) renderedHtml += '<div class="song-chord-line">' + escapeXml(chordsLine) + '<' + '/div>';
+          renderedHtml += '<div class="song-lyric-line">' + escapeXml(lyricLine || ' ') + '<' + '/div>';
         } else {
-          renderedHtml += `<div class="song-lyric-line">${escapeXml(l)}</div>`;
+          renderedHtml += '<div class="song-lyric-line">' + escapeXml(l) + '<' + '/div>';
         }
       }
     });
 
-    return `
-      <div class="page-break song-card-page">
-        <div class="song-header">
-          <div class="song-title">#${String(song.id).padStart(4, '0')} ${escapeXml(song.title || 'Без названия')}</div>
-          <div class="song-meta">
-            ${song.key ? 'Тон: ' + escapeXml(song.key) : ''}
-            ${song.capo ? ' | Капо: ' + escapeXml(song.capo) : ''}
-            ${song.time_signature ? ' | ' + escapeXml(song.time_signature) : ''}
-          </div>
-        </div>
-        <div class="song-body">
-          ${renderedHtml}
-        </div>
-      </div>
-    `;
-  }).join('')}
-</body>
-</html>`);
+    var metaArr = [];
+    if (song.key) metaArr.push('Тон: ' + escapeXml(song.key));
+    if (song.capo) metaArr.push('Капо: ' + escapeXml(song.capo));
+    if (song.time_signature) metaArr.push(escapeXml(song.time_signature));
+    var metaText = metaArr.join(' | ');
+
+    htmlParts.push('<div class="page-break song-card-page">');
+    htmlParts.push('<div class="song-header">');
+    htmlParts.push('<div class="song-title">#' + String(song.id).padStart(4, "0") + ' ' + escapeXml(song.title || "Без названия") + '<' + '/div>');
+    htmlParts.push('<div class="song-meta">' + metaText + '<' + '/div>');
+    htmlParts.push('<' + '/div>');
+    htmlParts.push('<div class="song-body">' + renderedHtml + '<' + '/div>');
+    htmlParts.push('<' + '/div>');
+  });
+
+  htmlParts.push('<' + '/body>');
+  htmlParts.push('<' + '/html>');
+
+  doc.write(htmlParts.join('\n'));
   doc.close();
 
-  setTimeout(() => {
+  setTimeout(function() {
     iframe.contentWindow.focus();
     iframe.contentWindow.print();
-    setTimeout(() => iframe.remove(), 2000);
+    setTimeout(function() {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 2000);
   }, 400);
 };
 
@@ -5732,76 +5644,119 @@ window.exportSongbookDocx = async function(sourceType) {
   const zip = new JSZip();
 
   // Создаем канонический word/document.xml с разрывами страниц <w:br w:type="page"/>
-  let docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\\n' +
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\\n' +
-    '<w:body>\\n';
+  let docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">\n' +
+    '<w:body>\n';
 
   // ТИТУЛ
   docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="3000" w:after="400"/></w:pPr>' +
     '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="56"/></w:rPr>' +
-    '<w:t>ОГНЕННЫЙ ВЕТЕР</w:t></w:r></w:p>\\n';
+    '<w:t>ОГНЕННЫЙ ВЕТЕР</w:t></w:r></w:p>\n';
 
   docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="4000"/></w:pPr>' +
     '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="28"/><w:color w:val="555555"/></w:rPr>' +
-    '<w:t>Сборник песен и аккордов (' + songs.length + ' песен)</w:t></w:r></w:p>\\n';
+    '<w:t>' + escapeXml((sourceType === 'playlist' ? 'Плейлист' : 'Сборник') + ' песен и аккордов (' + songs.length + ' песен)') + '</w:t></w:r></w:p>\n';
 
-  docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
+  // Разрыв страницы после титула
+  docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n';
 
-  // СОДЕРЖАНИЕ
-  docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="300"/></w:pPr>' +
+  // СОДЕРЖАНИЕ (TOC)
+  docXml += '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="400"/></w:pPr>' +
     '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="36"/></w:rPr>' +
-    '<w:t>СОДЕРЖАНИЕ</w:t></w:r></w:p>\\n';
+    '<w:t>СОДЕРЖАНИЕ</w:t></w:r></w:p>\n';
 
-  songs.forEach(s => {
-    docXml += '<w:p><w:pPr><w:spacing w:after="60"/></w:pPr>' +
+  songs.forEach(function(s) {
+    docXml += '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:after="60"/></w:pPr>' +
       '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="20"/></w:rPr>' +
-      '<w:t xml:space="preserve">#' + String(s.id).padStart(4, '0') + '  ' + escapeXml(s.title || '') + '</w:t></w:r>' +
-      (s.key ? '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="18"/><w:color w:val="666666"/></w:rPr><w:t xml:space="preserve">   [' + escapeXml(s.key) + ']</w:t></w:r>' : '') +
-      '</w:p>\\n';
+      '<w:t>#' + String(s.id).padStart(4, "0") + ' ' + escapeXml(s.title || "Без названия") + '</w:t></w:r>' +
+      '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="20"/><w:color w:val="666666"/></w:rPr>' +
+      '<w:t>  (' + escapeXml(s.key || "") + ')</w:t></w:r></w:p>\n';
   });
 
-  docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
+  // КАЖДАЯ ПЕСНЯ С РАЗРЫВОМ СТРАНИЦЫ
+  songs.forEach(function(song) {
+    docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n';
 
-  // ПЕСНИ (КАЖДАЯ НА ОТДЕЛЬНОМ ЛИСТЕ)
-  songs.forEach((s, idx) => {
     // Заголовок песни
-    docXml += '<w:p><w:pPr><w:spacing w:before="200" w:after="160"/><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="000000"/></w:pBdr></w:pPr>' +
-      '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="30"/></w:rPr>' +
-      '<w:t xml:space="preserve">#' + String(s.id).padStart(4, '0') + '  ' + escapeXml(s.title || '') + '</w:t></w:r>' +
-      (s.key ? '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="22"/><w:color w:val="444444"/></w:rPr><w:t xml:space="preserve">   (Тон: ' + escapeXml(s.key) + ')</w:t></w:r>' : '') +
-      '</w:p>\\n';
+    docXml += '<w:p><w:pPr><w:spacing w:before="200" w:after="100"/></w:pPr>' +
+      '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="32"/></w:rPr>' +
+      '<w:t>#' + String(song.id).padStart(4, "0") + ' ' + escapeXml(song.title || "Без названия") + '</w:t></w:r></w:p>\n';
 
-    // Тело песни
-    const textLines = (s.chordpro || s.lyrics || '').split(/\\r?\\n/);
-    textLines.forEach(line => {
-      const trimmed = line.trim();
+    // Метаданные (тональность, капо)
+    var metaArr = [];
+    if (song.key) metaArr.push('Тональность: ' + song.key);
+    if (song.capo) metaArr.push('Каподастр: ' + song.capo);
+    if (song.time_signature) metaArr.push('Размер: ' + song.time_signature);
+    if (metaArr.length) {
+      docXml += '<w:p><w:pPr><w:spacing w:after="240"/></w:pPr>' +
+        '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="20"/><w:color w:val="555555"/></w:rPr>' +
+        '<w:t>' + escapeXml(metaArr.join('  |  ')) + '</w:t></w:r></w:p>\n';
+    }
+
+    // Текст с аккордами
+    var rawLines = (song.chordpro || song.lyrics || '').split(/\r?\n/);
+    rawLines.forEach(function(l) {
+      var trimmed = l.trim();
       if (!trimmed) {
-        docXml += '<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>\\n';
+        docXml += '<w:p><w:pPr><w:spacing w:after="80"/></w:pPr></w:p>\n';
         return;
       }
-      const isTag = /^\\[?(?:V\\d+|C\\d*|B\\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\\.|БР\\.)\\]?$/i.test(trimmed);
-      const isChords = line.startsWith('.');
-
-      docXml += '<w:p><w:pPr><w:spacing w:after="' + (isChords ? '20' : '80') + '"/></w:pPr>' +
-        '<w:r><w:rPr><w:rFonts w:ascii="' + (isChords ? 'Courier New' : 'Times New Roman') + '" w:hAnsi="' + (isChords ? 'Courier New' : 'Times New Roman') + '"/>' +
-        (isTag || isChords ? '<w:b/>' : '') +
-        '<w:sz w:val="' + (isChords ? '19' : '20') + '"/>' +
-        (isTag ? '<w:color w:val="0369a1"/>' : (isChords ? '<w:color w:val="b45309"/>' : '')) +
-        '</w:r><w:t xml:space="preserve">' + escapeXml(line) + '</w:t></w:r></w:p>\\n';
+      if (/^\[?(?:V\d+|C\d*|B\d*|Intro|Outro|ПРИПЕВ|КУПЛЕТ|БРИДЖ|ПР\.|БР\.)\]?$/i.test(trimmed)) {
+        docXml += '<w:p><w:pPr><w:spacing w:before="120" w:after="40"/></w:pPr>' +
+          '<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:b/><w:sz w:val="20"/><w:color w:val="222222"/></w:rPr>' +
+          '<w:t xml:space="preserve">' + escapeXml(trimmed) + '</w:t></w:r></w:p>\n';
+        return;
+      }
+      if (l.startsWith('.')) {
+        docXml += '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:after="20"/></w:pPr>' +
+          '<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:b/><w:sz w:val="20"/><w:color w:val="000000"/></w:rPr>' +
+          '<w:t xml:space="preserve">' + escapeXml(l.substring(1)) + '</w:t></w:r></w:p>\n';
+      } else {
+        if (l.includes('[')) {
+          var chordsLine = '';
+          var lyricLine = '';
+          var reg = new RegExp('\[([^\]]+)\]|([^\[]+)', 'g');
+          var m;
+          while ((m = reg.exec(l)) !== null) {
+            if (m[1]) {
+              var spaces = Math.max(0, lyricLine.length - chordsLine.length);
+              chordsLine += ' '.repeat(spaces) + m[1];
+            } else if (m[2]) {
+              lyricLine += m[2];
+            }
+          }
+          if (chordsLine.trim()) {
+            docXml += '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:after="20"/></w:pPr>' +
+              '<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:b/><w:sz w:val="20"/></w:rPr>' +
+              '<w:t xml:space="preserve">' + escapeXml(chordsLine) + '</w:t></w:r></w:p>\n';
+          }
+          docXml += '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:after="40"/></w:pPr>' +
+            '<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:sz w:val="20"/></w:rPr>' +
+            '<w:t xml:space="preserve">' + escapeXml(lyricLine || ' ') + '</w:t></w:r></w:p>\n';
+        } else {
+          docXml += '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:after="40"/></w:pPr>' +
+            '<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/><w:sz w:val="20"/></w:rPr>' +
+            '<w:t xml:space="preserve">' + escapeXml(l) + '</w:t></w:r></w:p>\n';
+        }
+      }
     });
-
-    // Разрыв страницы после каждой песни (кроме последней)
-    if (idx < songs.length - 1) {
-      docXml += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>\\n';
-    }
   });
 
-  docXml += '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>' +
+  docXml += '  <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>\n' +
     '</w:body></w:document>';
 
-  // Добавляем файлы структуры DOCX
-  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '</Types>');
+
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '</Relationships>');
+
   zip.file('word/document.xml', docXml);
 
   const blob = await zip.generateAsync({ type: 'blob' });
@@ -5811,9 +5766,8 @@ window.exportSongbookDocx = async function(sourceType) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  alert(`✓ Сформирован файл DOCX со сборником (${songs.length} песен)!\\nКаждая песня оформлена на отдельном листе A4 после содержания.`);
+  alert(`✓ Сформирован файл DOCX со сборником (${songs.length} песен)!\nКаждая песня оформлена на отдельном листе A4 после содержания.`);
 };
-
 
 function compileStandaloneLightReaderFromAdmin() {
   try {
