@@ -7319,8 +7319,10 @@ class AppController {
       this.precalculateDeviceConcertFonts(store.getState().songs);
     }, 600);
 
-    // Фоновая проверка обновлений с GitHub Pages
-    setTimeout(() => UpdateEngine.checkForUpdates(false), 1500);
+    // Фоновая автопроверка обновлений по сети полностью отключена:
+    // приложение стартует мгновенно из оффлайн-кэша, а проверка и скачивание обновлений
+    // выполняются пользователем вручную через «Настройки» -> «Проверить обновления».
+    // setTimeout(() => UpdateEngine.checkForUpdates(false), 1500);
 
     const savedTheme = await storage.getSetting('theme') || 'paper-brick';
     const savedNotation = await storage.getSetting('notation') || 'H';
@@ -7350,12 +7352,10 @@ class AppController {
     store.subscribe((state) => this.onStateChange(state));
     this.renderCurrentView();
 
-    // Плавное скрытие стартового экрана через 1 секунду, чтобы успел пройти красивый дождь нот
-    setTimeout(() => {
-      if (typeof window.dismissSplashScreen === "function") {
-        window.dismissSplashScreen();
-      }
-    }, 1000);
+    // Мгновенное снятие заставки при готовности интерфейса
+    if (typeof window.dismissSplashScreen === "function") {
+      window.dismissSplashScreen();
+    }
 
     // Автоматический переход в полноэкранный режим при запуске как PWA
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;

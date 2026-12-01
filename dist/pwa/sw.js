@@ -58,10 +58,10 @@ self.addEventListener('fetch', (event) => {
     return; // Pass through to network or indexedDB
   }
 
-  // version.json и файлы данных (*.csv) ВСЕГДА Network-First с обходом HTTP-кэша!
-  if (url.pathname.includes('version.json') || url.pathname.endsWith('.csv') || url.search.includes('_t=') || url.search.includes('_v=')) {
+  // При ручном обновлении (запросы с меткой времени _t= или _v=) опрашиваем сеть
+  if (url.search.includes(_t=) || url.search.includes(_v=)) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).then((networkResponse) => {
+      fetch(event.request, { cache: no-store }).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const resClone = networkResponse.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, resClone));
@@ -72,16 +72,46 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML страницы (index.html, ./) также Network-First для мгновенного обнаружения релизов
-  if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
+  // version.json и файлы данных (*.csv) при обычном запуске отдаются мгновенно из кэша (Cache-First)
+  if (url.pathname.includes(version.json) || url.pathname.endsWith(.csv)) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const resClone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, resClone));
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
         }
-        return networkResponse;
-      }).catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html')))
+        return fetch(event.request, { cache: no-store }).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const resClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, resClone));
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // HTML страницы (index.html, ./) — Cache-First: мгновенный оффлайн-запуск без ожидания сети
+  if (event.request.mode === navigate || url.pathname.endsWith(.html) || url.pathname.endsWith(/)) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) {
+          // В фоне тихо обновляем кэш страницы без задержки отображения
+          fetch(event.request, { cache: no-store }).then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              caches.open(CACHE_NAME).then((c) => c.put(event.request, networkResponse));
+            }
+          }).catch(() => {});
+          return cachedResponse;
+        }
+        return fetch(event.request, { cache: no-store }).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const resClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, resClone));
+          }
+          return networkResponse;
+        }).catch(() => caches.match(./index.html));
+      })
     );
     return;
   }
