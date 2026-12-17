@@ -7314,10 +7314,8 @@ class AppController {
       console.error('Storage init fallback:', err);
     }
 
-    // Фоновый предпросчет эффективного размера шрифта песен для экрана устройства
-    setTimeout(() => {
-      this.precalculateDeviceConcertFonts(store.getState().songs);
-    }, 600);
+    // Расчёт шрифта перенесён на ленивое вычисление (On-Demand) при открытии конкретной песни,
+    // чтобы не блокировать поток процессора и не нагружать localStorage мобильного устройства при старте.
 
     // Фоновая автопроверка обновлений по сети полностью отключена:
     // приложение стартует мгновенно из оффлайн-кэша, а проверка и скачивание обновлений
@@ -7455,9 +7453,7 @@ class AppController {
           AppLogger.info('BOOT', 'Каталог успешно развернут: ' + songs.length + ' песен.');
           // Фоновый предпросчет эффективных размеров шрифта под экран текущего устройства
           setTimeout(() => {
-            if (window.appController && window.appController.precalculateDeviceConcertFonts) {
-              window.appController.precalculateDeviceConcertFonts(songs);
-            }
+            // Lazy calculation on song open
           }, 500);
         } catch(err) {
           AppLogger.error('BOOT', 'Ошибка развертывания встроенного каталога: ' + err.message);
@@ -11350,8 +11346,17 @@ async handleBatchAudioUpload(files) {
       
     });
 
-    // 3. Метаданные и заметки (с выпадающим списком ролей и загрузкой нот)
-    const detailsBox = Renderer.createElement('div', { className: 'song-details-bottom-box' });
+    // 3. Метаданные, заметки и ноты спрятаны в аккуратный спойлер (аккордеон),
+    // чтобы не загромождать экран исполнителя и сделать скролл песни лёгким и чистым
+    const detailsBox = Renderer.createElement('details', {
+      className: 'song-details-bottom-box',
+      style: 'margin-top: 1.25rem; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.8rem; background: var(--bg-card);'
+    });
+
+    const detailsSummary = Renderer.createElement('summary', {
+      style: 'cursor: pointer; font-weight: 700; font-size: 0.88rem; color: var(--accent); user-select: none; outline: none; display: flex; align-items: center; justify-content: space-between;'
+    }, ['📝 Заметки, темп и ноты (развернуть)']);
+    detailsBox.appendChild(detailsSummary);
 
     // Разделитель без заголовка "Свойства и метаданные песни"
     const dividerLine = Renderer.createElement('hr', {

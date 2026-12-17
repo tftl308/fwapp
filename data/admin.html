@@ -316,8 +316,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   <header>
     <div class="header-left">
-      <h1>🎛️ Администрирование приложения Огненного ветра</h1>
-      <p>Административная консоль управления каноническим каталогом, слиянием заметок и генерацией дистрибутива</p>
+      <h1>🎛️ Data Studio — Панель Администратора Каталога</h1>
+      <p>Простой порядок работы: <b>1. Загрузить songs.csv</b> ➔ <b>2. Отредактировать песню / Импортировать DOCX</b> ➔ <b>3. Скачать songs.csv</b></p>
     </div>
     <div class="header-actions">
       <input type="file" id="input-global-songs-csv" accept=".csv" style="display: none;">
@@ -331,14 +331,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </header>
 
-    <nav class="nav-tabs">
-    <button class="tab-btn active" data-tab="catalog">📚 1. Реестр песен (<span id="song-count">0</span>)</button>
+    <!-- ТРЁХРАЗДЕЛЬНАЯ МОДЕЛЬ ДЛЯ УДОБСТВА И СТАБИЛЬНОСТИ -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" data-tab="catalog">📚 1. Реестр каталога (<span id="song-count">0</span>)</button>
     <button class="tab-btn" data-tab="editor">✏️ 2. Редактор песни</button>
-    <button class="tab-btn" data-tab="notes">📝 3. Редактор пользовательских заметок</button>
-    <button class="tab-btn" data-tab="playlists">📋 4. Редактор канонических списков</button>
-    <button class="tab-btn" data-tab="docx-songs">📄 5. Импорт сборника DOCX (Аккорды и Тексты)</button>
-    <button class="tab-btn" data-tab="docx-ids">🔢 6. Импорт файла DOCX (Порядок и ID выхода)</button>
-    <button class="tab-btn" data-tab="audio">🎵 7. Преобразование аудио в папке</button>
+    <button class="tab-btn" data-tab="playlists">📋 Списки</button>
+    <button class="tab-btn" data-tab="docx-songs">📥 3. Импорт сборника DOCX</button>
+    <button class="tab-btn" data-tab="docx-ids">🔢 Порядок ID</button>
+    <button class="tab-btn" data-tab="notes">📝 Заметки</button>
+    <button class="tab-btn" data-tab="audio">🎵 Аудио</button>
   </nav>
 
   <!-- ========================================================= -->
